@@ -17,27 +17,19 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
-
       - name: Install Android build tools
         run: |
+          yes | sdkmanager --licenses > /dev/null || true
           sdkmanager "platforms;android-28" "ndk;28.2.13676358"
           sudo apt-get update
           sudo apt-get install -y ninja-build
 
       - name: Build packages
         shell: pwsh
-        run: ./scripts/package.ps1 -Abi all
+        run: ./scripts/package.ps1 -Abi arm64-v8a
 
       - name: Upload artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: levilauncher-android-mod-template
+          name: levilauncher-android-mod
           path: build-*/*.levipack
-
-      - name: Publish release assets
-        if: startsWith(github.ref, 'refs/tags/v')
-        uses: softprops/action-gh-release@v2
-        with:
-          files: build-*/*.levipack
