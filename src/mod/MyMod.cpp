@@ -47,6 +47,11 @@ namespace {
 
 constexpr const char *kModuleId = "sound_indicator.main";
 
+// The Mod Menu entry crashes on launcher versions whose menu SDK differs from the one this mod
+// was built against (crash inside pl::modmenu::registerModule). Keep this false unless the mod
+// is built with the SDK that matches the launcher.
+constexpr bool kUseModMenu = false;
+
 // ------------------------------- settings ---------------------------------
 // Every value below can be changed live from the Mod Menu.
 namespace st {
@@ -578,21 +583,23 @@ bool ClangeMeMod::enable() {
     st::enabled = true;
     startInstall();
 
-    bool ok = pl::modmenu::ModuleBuilder(kModuleId, "Sound Indicator")
-                  .modId(getSelf().getId())
-                  .description("Arrows that point toward nearby sounds (accessibility).")
-                  .defaultEnabled(true)
-                  .onToggle(onToggle)
-                  .onConfigChanged(onConfigChanged)
-                  .config("steps", "Footsteps", pl::modmenu::ConfigType::Toggle, "true", "0", "1")
-                  .config("combat", "Sword / combat sounds", pl::modmenu::ConfigType::Toggle, "true", "0", "1")
-                  .config("other", "Other sounds", pl::modmenu::ConfigType::Toggle, "true", "0", "1")
-                  .config("ignoreMobs", "Hide mob sounds", pl::modmenu::ConfigType::Toggle, "true", "0", "1")
-                  .config("selfRadius", "Hide my own sounds (radius)", pl::modmenu::ConfigType::SliderFloat,
-                          "1.5", "0.0", "6.0")
-                  .config("maxRange", "Max distance", pl::modmenu::ConfigType::SliderInt, "32", "8", "64")
-                  .registerModule();
-    if (!ok) logf("Mod Menu registration failed; arrows still work with default settings");
+    if (kUseModMenu) {
+        bool ok = pl::modmenu::ModuleBuilder(kModuleId, "Sound Indicator")
+                      .modId(getSelf().getId())
+                      .description("Arrows that point toward nearby sounds (accessibility).")
+                      .defaultEnabled(true)
+                      .onToggle(onToggle)
+                      .onConfigChanged(onConfigChanged)
+                      .config("steps", "Footsteps", pl::modmenu::ConfigType::Toggle, "true", "0", "1")
+                      .config("combat", "Sword / combat sounds", pl::modmenu::ConfigType::Toggle, "true", "0", "1")
+                      .config("other", "Other sounds", pl::modmenu::ConfigType::Toggle, "true", "0", "1")
+                      .config("ignoreMobs", "Hide mob sounds", pl::modmenu::ConfigType::Toggle, "true", "0", "1")
+                      .config("selfRadius", "Hide my own sounds (radius)", pl::modmenu::ConfigType::SliderFloat,
+                              "1.5", "0.0", "6.0")
+                      .config("maxRange", "Max distance", pl::modmenu::ConfigType::SliderInt, "32", "8", "64")
+                      .registerModule();
+        if (!ok) logf("Mod Menu registration failed; arrows still work with default settings");
+    }
     return true;  // never fail the mod just because the menu entry could not be added
 }
 
@@ -602,7 +609,7 @@ bool ClangeMeMod::disable() {
         std::lock_guard<std::mutex> lk(gMutex);
         gIndicators.clear();
     }
-    pl::modmenu::unregisterModule(kModuleId);
+    if (kUseModMenu) pl::modmenu::unregisterModule(kModuleId);
     return true;
 }
 
