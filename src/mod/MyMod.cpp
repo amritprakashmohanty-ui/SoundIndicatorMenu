@@ -47,10 +47,10 @@ namespace {
 
 constexpr const char *kModuleId = "sound_indicator.main";
 
-// The Mod Menu entry crashes on launcher versions whose menu SDK differs from the one this mod
-// was built against (crash inside pl::modmenu::registerModule). Keep this false unless the mod
-// is built with the SDK that matches the launcher.
-constexpr bool kUseModMenu = false;
+// Mod Menu entry. On some phones the launcher crashes inside pl::modmenu::registerModule.
+// A guard file makes that happen at most ONCE: if the previous start died while registering,
+// the menu is skipped from then on and the arrows keep working with default settings.
+constexpr bool kUseModMenu = true;
 
 // ------------------------------- settings ---------------------------------
 // Every value below can be changed live from the Mod Menu.
@@ -545,6 +545,16 @@ void startInstall() {
     }).detach();
 }
 
+// ------------------------- crash guard for the menu ------------------------
+std::string guardPath(const char *name) {
+    char pkg[128] = {0};
+    if (FILE *f = fopen("/proc/self/cmdline", "r")) { fread(pkg, 1, sizeof(pkg) - 1, f); fclose(f); }
+    if (!pkg[0]) strcpy(pkg, "org.levimc.launcher");
+    return std::string("/data/data/") + pkg + "/cache/" + name;
+}
+bool fileExists(const std::string &p) { return access(p.c_str(), F_OK) == 0; }
+void touch(const std::string &p) { if (FILE *f = fopen(p.c_str(), "w")) fclose(f); }
+
 // -------------------------------- Mod Menu --------------------------------
 bool asBool(std::string_view v) { return v == "true" || v == "1" || v == "on" || v == "True"; }
 
@@ -583,7 +593,17 @@ bool ClangeMeMod::enable() {
     st::enabled = true;
     startInstall();
 
-    if (kUseModMenu) {
+    const std::string trying = guardPath("SoundIndicator_menu_trying");
+    const std::string blocked = guardPath("SoundIndicator_menu_blocked");
+    bool useMenu = kUseModMenu && !fileExists(blocked);
+    if (useMenu && fileExists(trying)) {
+        // The previous start crashed while registering the menu entry: never try again.
+        rename(trying.c_str(), blocked.c_str());
+        logf("menu registration crashed last time; menu disabled on this device");
+        useMenu = false;
+    }
+    if (useMenu) {
+        touch(trying);
         bool ok = pl::modmenu::ModuleBuilder(kModuleId, "Sound Indicator")
                       .modId(getSelf().getId())
                       .description("Arrows that point toward nearby sounds (accessibility).")
@@ -599,6 +619,8 @@ bool ClangeMeMod::enable() {
                       .config("maxRange", "Max distance", pl::modmenu::ConfigType::SliderInt, "32", "8", "64")
                       .registerModule();
         if (!ok) logf("Mod Menu registration failed; arrows still work with default settings");
+    
+        unlink(trying.c_str());  // reached only if registerModule returned normally
     }
     return true;  // never fail the mod just because the menu entry could not be added
 }
